@@ -36,11 +36,9 @@ public class SharedImageProvider extends ContentProvider {
     private static final String LOGTAG = "SharedImageProvider";
 
     public static final String MIME_TYPE = "image/jpeg";
-    public static final String AUTHORITY =
-            "com.android.gallery3d.filtershow.provider.SharedImageProvider";
+    public static final String AUTHORITY = "com.android.gallery3d.filtershow.provider.SharedImageProvider";
     public static final Uri CONTENT_URI = Uri.parse("content://" + AUTHORITY + "/image");
     public static final String PREPARE = "prepare";
-
     public static String LOCAL_PATH = (new File(CONTENT_URI.getPath())).getAbsolutePath();
 
     private final String[] mMimeStreamType = {
@@ -87,14 +85,13 @@ public class SharedImageProvider extends ContentProvider {
     }
 
     @Override
-    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs,
-            String sortOrder) {
+    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
         String uriPath = uri.getLastPathSegment();
         if (uriPath == null) {
             return null;
         }
         if (projection == null) {
-            projection = new String[]{
+            projection = new String[] {
                     BaseColumns._ID,
                     MediaStore.MediaColumns.DATA,
                     OpenableColumns.DISPLAY_NAME,

@@ -24,10 +24,7 @@ import android.provider.MediaStore.MediaColumns;
 import android.view.View;
 import android.view.WindowManager;
 
-import java.lang.ClassNotFoundException;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.util.Arrays;
 
 public class ApiHelper {
     public static interface VERSION_CODES {
@@ -206,32 +203,32 @@ public class ApiHelper {
     }
 
     private static boolean hasField(Class<?> klass, String fieldName) {
-        for (Field f : klass.getDeclaredFields()) {
-            if (f.getName().equals(fieldName)) {
-                return true;
-            }
+        try {
+            klass.getDeclaredField(fieldName);
+            return true;
+        } catch (NoSuchFieldException e) {
+            return false;
         }
-        return false;
     }
 
     private static boolean hasMethod(String className, String methodName,
             Class<?>... parameterTypes) {
         try {
             Class<?> klass = Class.forName(className);
-            return hasMethod(klass, methodName, parameterTypes);
-        } catch (ClassNotFoundException e) {
+            klass.getDeclaredMethod(methodName, parameterTypes);
+            return true;
+        } catch (Throwable th) {
             return false;
         }
     }
 
     private static boolean hasMethod(
             Class<?> klass, String methodName, Class<?> ... paramTypes) {
-        for (Method method : klass.getDeclaredMethods()) {
-            if (method.getName().equals(methodName) &&
-                Arrays.equals(method.getParameterTypes(), paramTypes)) {
-                return true;
-            }
+        try {
+            klass.getDeclaredMethod(methodName, paramTypes);
+            return true;
+        } catch (NoSuchMethodException e) {
+            return false;
         }
-        return false;
     }
 }
