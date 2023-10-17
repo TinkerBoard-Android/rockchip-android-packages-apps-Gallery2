@@ -44,6 +44,7 @@
             android:theme="@style/Theme.Gallery"
             android:logo="@mipmap/ic_launcher_gallery"
             android:hardwareAccelerated="true"
+            android:allowAudioPlaybackCapture="true"
             android:largeHeap="true"
             android:restoreAnyVersion="true"
             android:supportsRtl="true"
