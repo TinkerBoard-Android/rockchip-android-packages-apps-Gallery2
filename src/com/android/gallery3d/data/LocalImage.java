@@ -263,6 +263,11 @@ public class LocalImage extends LocalMediaItem {
             operation |= SUPPORT_ROTATE;
 //        }
 
+        if (DataManager.isExtendStorage(filePath)) {
+            operation &= ~MediaObject.SUPPORT_EDIT;
+            operation &= ~MediaObject.SUPPORT_CROP;
+        }
+
         if (GalleryUtils.isValidLocation(latitude, longitude)) {
             operation |= SUPPORT_SHOW_ON_MAP;
         }
