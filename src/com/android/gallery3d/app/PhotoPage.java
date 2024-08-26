@@ -134,6 +134,10 @@ public abstract class PhotoPage extends ActivityState implements
     public static final String ACTION_NEXTGEN_EDIT = "action_nextgen_edit";
     public static final String ACTION_SIMPLE_EDIT = "action_simple_edit";
 
+    //----------------------rk code---------------------------
+    public static final String SYS_ERASE_URI = "sys.erase.uri";
+    //--------------------------------------------------------
+
     private GalleryApp mApplication;
     private SelectionManager mSelectionManager;
 
@@ -751,6 +755,12 @@ public abstract class PhotoPage extends ActivityState implements
     private void updateCurrentPhoto(MediaItem photo) {
         if (mCurrentPhoto == photo) return;
         mCurrentPhoto = photo;
+
+        //----------------------rk code---------------------------
+        Uri contentUri = mCurrentPhoto.getContentUri();
+        GalleryUtils.setProp(SYS_ERASE_URI, contentUri.toString());
+        //--------------------------------------------------------
+
         if (mPhotoView.getFilmMode()) {
             requestDeferredUpdate();
         } else {
@@ -1412,6 +1422,13 @@ public abstract class PhotoPage extends ActivityState implements
     @Override
     public void onPause() {
         super.onPause();
+
+        //----------------------rk code---------------------------
+        if (GalleryUtils.getProp(SYS_ERASE_URI) != null) {
+            GalleryUtils.setProp(SYS_ERASE_URI, null);
+        }
+        //--------------------------------------------------------
+
         mIsActive = false;
         try{
             mActivity.getAndroidContext().unregisterReceiver(mSwitchReceiver);
@@ -1508,6 +1525,13 @@ public abstract class PhotoPage extends ActivityState implements
     @Override
     protected void onResume() {
         super.onResume();
+
+        //----------------------rk code---------------------------
+        if (mCurrentPhoto != null) {
+            Uri contentUri = mCurrentPhoto.getContentUri();
+            GalleryUtils.setProp(SYS_ERASE_URI, contentUri.toString());
+        }
+        //--------------------------------------------------------
 
         if (mModel == null) {
             mActivity.getStateManager().finishState(this);
