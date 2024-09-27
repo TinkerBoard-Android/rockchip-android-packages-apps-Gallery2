@@ -84,6 +84,11 @@ import com.android.gallery3d.util.UsageStatistics;
 import android.view.KeyEvent;
 //$_rbox_$_modify_$_end
 
+//----------------------rk code---------------------------
+import android.content.ContentValues;
+import android.database.Cursor;
+//--------------------------------------------------------
+
 public abstract class PhotoPage extends ActivityState implements
         PhotoView.Listener, AppBridge.Server, ShareActionProvider.OnShareTargetSelectedListener,
         PhotoPageBottomControls.Delegate, GalleryActionBar.OnAlbumModeSelectedListener {
@@ -133,10 +138,6 @@ public abstract class PhotoPage extends ActivityState implements
 
     public static final String ACTION_NEXTGEN_EDIT = "action_nextgen_edit";
     public static final String ACTION_SIMPLE_EDIT = "action_simple_edit";
-
-    //----------------------rk code---------------------------
-    public static final String SYS_ERASE_URI = "sys.erase.uri";
-    //--------------------------------------------------------
 
     private GalleryApp mApplication;
     private SelectionManager mSelectionManager;
@@ -202,6 +203,11 @@ public abstract class PhotoPage extends ActivityState implements
     public static final String PHOTOPAGE_UPDATE="photopage_view_update";
     private BroadcastReceiver mSwitchReceiver;
     private int  jumpToIndex = 0;
+
+    //----------------------rk code---------------------------
+    private Context mContext;
+    private Uri mRkAiDbUri = Uri.parse("content://com.rockchip.ailauncher/images");
+    //--------------------------------------------------------
 
     private final PanoramaSupportCallback mUpdatePanoramaMenuItemsCallback = new PanoramaSupportCallback() {
         @Override
@@ -282,6 +288,10 @@ public abstract class PhotoPage extends ActivityState implements
         mApplication = (GalleryApp) ((Activity) mActivity).getApplication();
         mOrientationManager = mActivity.getOrientationManager();
         mActivity.getGLRoot().setOrientationSource(mOrientationManager);
+
+        //----------------------rk code---------------------------
+        mContext = mActivity.getAndroidContext();
+        //----------------------rk code---------------------------
 
         mHandler = new SynchronizedHandler(mActivity.getGLRoot()) {
             @Override
@@ -757,8 +767,7 @@ public abstract class PhotoPage extends ActivityState implements
         mCurrentPhoto = photo;
 
         //----------------------rk code---------------------------
-        Uri contentUri = mCurrentPhoto.getContentUri();
-        GalleryUtils.setProp(SYS_ERASE_URI, contentUri.toString());
+        writeImageUriIntoRkAiDb();
         //--------------------------------------------------------
 
         if (mPhotoView.getFilmMode()) {
@@ -1424,9 +1433,7 @@ public abstract class PhotoPage extends ActivityState implements
         super.onPause();
 
         //----------------------rk code---------------------------
-        if (GalleryUtils.getProp(SYS_ERASE_URI) != null) {
-            GalleryUtils.setProp(SYS_ERASE_URI, null);
-        }
+        deleteImageUriFromRkAiDb();
         //--------------------------------------------------------
 
         mIsActive = false;
@@ -1527,10 +1534,7 @@ public abstract class PhotoPage extends ActivityState implements
         super.onResume();
 
         //----------------------rk code---------------------------
-        if (mCurrentPhoto != null) {
-            Uri contentUri = mCurrentPhoto.getContentUri();
-            GalleryUtils.setProp(SYS_ERASE_URI, contentUri.toString());
-        }
+        writeImageUriIntoRkAiDb();
         //--------------------------------------------------------
 
         if (mModel == null) {
@@ -1688,4 +1692,47 @@ public abstract class PhotoPage extends ActivityState implements
         }
     }
 
+    //----------------------rk code---------------------------
+    private void writeImageUriIntoRkAiDb() {
+        if (mCurrentPhoto != null) {
+            Uri imageUri = mCurrentPhoto.getContentUri();
+            Cursor cursor = null;
+            try {
+                String columnId = "_id";
+                String columnImageUri = "imageUri";
+                cursor = mContext.getContentResolver().query(mRkAiDbUri,
+                        new String[]{columnId, columnImageUri},
+                        null, null, null);
+                if (null == cursor) {
+                    Log.e(TAG, "cursor is null");
+                } else {
+                    ContentValues values = new ContentValues();
+                    values.put("imageUri", imageUri.toString());
+                    if (cursor.getCount() < 1) {
+                        mContext.getContentResolver().insert(mRkAiDbUri, values);
+                    } else {
+                        cursor.moveToFirst();
+                        int columnIdIndex = 0;//cursor.getColumnIndex(columnId);
+                        int _id = cursor.getInt(columnIdIndex);
+                        mContext.getContentResolver().update(mRkAiDbUri, values,
+                                columnId + " =?",
+                                new String[]{String.valueOf(_id)});
+                    }
+                }
+            } finally {
+                if (null != cursor){
+                    cursor.close();
+                }
+            }
+        }
+    }
+
+    private void deleteImageUriFromRkAiDb() {
+        try {
+            mContext.getContentResolver().delete(mRkAiDbUri, null, null);
+        } catch (Exception e) {
+            Log.e(TAG, "Exception: " + e.getMessage());
+        }
+    }
+    //--------------------------------------------------------
 }
