@@ -45,10 +45,9 @@ public class PickerActivity extends AbstractGalleryActivity
     // $_rbox_$_modify_$_begin
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-         if(KeyEvent.KEYCODE_BACK==keyCode){
-         this.onBackPressed();
-         return true;
-     }
+        if (KeyEvent.KEYCODE_BACK == keyCode) {
+            return super.onKeyDown(keyCode, event);
+        }
 
      GLRoot root = getGLRoot();
         root.lockRenderThread();
