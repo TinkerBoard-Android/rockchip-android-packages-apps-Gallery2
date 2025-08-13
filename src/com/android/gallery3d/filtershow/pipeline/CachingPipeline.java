@@ -71,10 +71,8 @@ public class CachingPipeline implements PipelineInterface {
                 mResizedOriginalBitmap.recycle();
                 mResizedOriginalBitmap = null;
             }
-
             mPreviewScaleFactor = 1.0f;
             mHighResPreviewScaleFactor = 1.0f;
-
             mWidth = 0;
             mHeight = 0;
         }

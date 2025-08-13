@@ -52,6 +52,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
+//----------------------rk code---------------------------
+import java.lang.reflect.Method;
+//--------------------------------------------------------
+
 public class GalleryUtils {
     private static final String TAG = "GalleryUtils";
     private static final String MAPS_PACKAGE_NAME = "com.google.android.apps.maps";
@@ -406,4 +410,28 @@ public class GalleryUtils {
         int h = item.getHeight();
         return (h > 0 && w / h >= 2);
     }
+
+    //----------------------rk code---------------------------
+    public static String getProp(String key) {
+        String value = "";
+        try {
+            Class c = Class.forName("android.os.SystemProperties");
+            Method get = c.getMethod("get", String.class);
+            value = (String) (get.invoke(c, key));
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return value;
+    }
+
+    public static void setProp(String key, String value) {
+        try {
+            Class c = Class.forName("android.os.SystemProperties");
+            Method set = c.getMethod("set", String.class, String.class);
+            set.invoke(c, key, value);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+    //-------------------------------------------------------
 }

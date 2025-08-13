@@ -1,4 +1,5 @@
 /*
+ * $_FOR_ROCKCHIP_RBOX_$
  * Copyright (C) 2010 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -16,12 +17,19 @@
 
 package com.android.gallery3d.app;
 
+import java.io.File;
+import java.util.ArrayList;
+
 import android.annotation.TargetApi;
 import android.app.ActionBar.OnMenuVisibilityListener;
+import android.app.ActivityManager.RunningServiceInfo;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Rect;
@@ -67,8 +75,19 @@ import com.android.gallery3d.ui.MenuExecutor;
 import com.android.gallery3d.ui.PhotoView;
 import com.android.gallery3d.ui.SelectionManager;
 import com.android.gallery3d.ui.SynchronizedHandler;
+import com.android.gallery3d.util.FileUtils;
 import com.android.gallery3d.util.GalleryUtils;
 import com.android.gallery3d.util.UsageStatistics;
+
+//$_rbox_$_modify_$_chengmingchuan_$_20140225_$_[Info: Handle Keycode]
+//$_rbox_$_modify_$_begin
+import android.view.KeyEvent;
+//$_rbox_$_modify_$_end
+
+//----------------------rk code---------------------------
+import android.content.ContentValues;
+import android.database.Cursor;
+//--------------------------------------------------------
 
 public abstract class PhotoPage extends ActivityState implements
         PhotoView.Listener, AppBridge.Server, ShareActionProvider.OnShareTargetSelectedListener,
@@ -181,6 +200,15 @@ public abstract class PhotoPage extends ActivityState implements
 
     private int mLastSystemUiVis = 0;
 
+    public static final String PHOTOPAGE_UPDATE="photopage_view_update";
+    private BroadcastReceiver mSwitchReceiver;
+    private int  jumpToIndex = 0;
+
+    //----------------------rk code---------------------------
+    private Context mContext;
+    private Uri mRkAiDbUri = Uri.parse("content://com.rockchip.ailauncher/images");
+    //--------------------------------------------------------
+
     private final PanoramaSupportCallback mUpdatePanoramaMenuItemsCallback = new PanoramaSupportCallback() {
         @Override
         public void panoramaInfoAvailable(MediaObject mediaObject, boolean isPanorama,
@@ -219,6 +247,8 @@ public abstract class PhotoPage extends ActivityState implements
         public void pause();
         public boolean isEmpty();
         public void setCurrentPhoto(Path path, int indexHint);
+        //jyzheng add 
+        public MediaItem getCurrentMediaItem();
     }
 
     private class MyMenuVisibilityListener implements OnMenuVisibilityListener {
@@ -259,6 +289,10 @@ public abstract class PhotoPage extends ActivityState implements
         mOrientationManager = mActivity.getOrientationManager();
         mActivity.getGLRoot().setOrientationSource(mOrientationManager);
 
+        //----------------------rk code---------------------------
+        mContext = mActivity.getAndroidContext();
+        //----------------------rk code---------------------------
+
         mHandler = new SynchronizedHandler(mActivity.getGLRoot()) {
             @Override
             public void handleMessage(Message message) {
@@ -271,7 +305,8 @@ public abstract class PhotoPage extends ActivityState implements
                         if (mCurrentPhoto == message.obj && mBottomControls != null) {
                             mIsPanorama = message.arg1 == 1;
                             mIsPanorama360 = message.arg2 == 1;
-                            mBottomControls.refresh();
+                            /**not show bottom item anymore*/
+                            //mBottomControls.refresh();
                         }
                         break;
                     }
@@ -352,11 +387,14 @@ public abstract class PhotoPage extends ActivityState implements
                         if (mCurrentPhoto == message.obj) {
                             boolean isPanorama360 = message.arg1 != 0;
                             Uri contentUri = mCurrentPhoto.getContentUri();
+                            if (null != mActivity) {
+                                contentUri = FileUtils.adjustFileUri(mActivity.getAndroidContext(), contentUri);
+                            }
                             Intent panoramaIntent = null;
                             if (isPanorama360) {
                                 panoramaIntent = createSharePanoramaIntent(contentUri);
                             }
-                            Intent shareIntent = createShareIntent(mCurrentPhoto);
+                            Intent shareIntent = createShareIntent(mCurrentPhoto, contentUri);
 
                             mActionBar.setShareIntents(panoramaIntent, shareIntent, PhotoPage.this);
                         }
@@ -383,7 +421,8 @@ public abstract class PhotoPage extends ActivityState implements
                     null;
         mTreatBackAsUp = data.getBoolean(KEY_TREAT_BACK_AS_UP, false);
         mStartInFilmstrip = data.getBoolean(KEY_START_IN_FILMSTRIP, false);
-        boolean inCameraRoll = data.getBoolean(KEY_IN_CAMERA_ROLL, false);
+        //boolean inCameraRoll = data.getBoolean(KEY_IN_CAMERA_ROLL, false);
+        boolean inCameraRoll = false;
         mCurrentIndex = data.getInt(KEY_INDEX_HINT, 0);
         if (mSetPathString != null) {
             mShowSpinner = true;
@@ -462,7 +501,7 @@ public abstract class PhotoPage extends ActivityState implements
                     mActivity, mPhotoView, mMediaSet, itemPath, mCurrentIndex,
                     mAppBridge == null ? -1 : 0,
                     mAppBridge == null ? false : mAppBridge.isPanorama(),
-                    mAppBridge == null ? false : mAppBridge.isStaticCamera());
+                    mAppBridge == null ? false : mAppBridge.isStaticCamera(),mAppBridge);
             mModel = pda;
             mPhotoView.setModel(mModel);
 
@@ -503,6 +542,7 @@ public abstract class PhotoPage extends ActivityState implements
                     }
                     // Reset the timeout for the bars after a swipe
                     refreshHidingMessage();
+                    mPhotoView.updateCurrentIndex();
                 }
 
                 @Override
@@ -610,11 +650,11 @@ public abstract class PhotoPage extends ActivityState implements
         }
     }
 
-    private static Intent createShareIntent(MediaObject mediaObject) {
+    private static Intent createShareIntent(MediaObject mediaObject, Uri contentUri) {
         int type = mediaObject.getMediaType();
         return new Intent(Intent.ACTION_SEND)
                 .setType(MenuExecutor.getMimeType(type))
-                .putExtra(Intent.EXTRA_STREAM, mediaObject.getContentUri())
+                .putExtra(Intent.EXTRA_STREAM, contentUri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     }
 
@@ -725,6 +765,11 @@ public abstract class PhotoPage extends ActivityState implements
     private void updateCurrentPhoto(MediaItem photo) {
         if (mCurrentPhoto == photo) return;
         mCurrentPhoto = photo;
+
+        //----------------------rk code---------------------------
+        writeImageUriIntoRkAiDb();
+        //--------------------------------------------------------
+
         if (mPhotoView.getFilmMode()) {
             requestDeferredUpdate();
         } else {
@@ -755,6 +800,10 @@ public abstract class PhotoPage extends ActivityState implements
             if (!mHaveImageEditor) {
                 supportedOperations &= ~MediaObject.SUPPORT_EDIT;
             }
+        }
+        if (DataManager.isExtendStorage(mCurrentPhoto.getFilePath())) {
+            supportedOperations &= ~MediaObject.SUPPORT_EDIT;
+            supportedOperations &= ~MediaObject.SUPPORT_CROP;
         }
         MenuExecutor.updateMenuOperation(menu, supportedOperations);
     }
@@ -978,6 +1027,90 @@ public abstract class PhotoPage extends ActivityState implements
         }
     }
 
+
+    //$_rbox_$_modify_$_chengmingchuan_$_20140225_$_[Info: Handle Keycode]
+    //$_rbox_$_modify_$_begin
+    @Override
+    protected boolean onKeyDown(int keyCode, KeyEvent event) {
+         Log.d(TAG, "=========================================KeyCode="+ keyCode);
+     switch(keyCode){
+        case KeyEvent.KEYCODE_DPAD_LEFT:
+            return mPhotoView.slideShowImage(mPhotoView.SLIDE_LEFT, mShowBars);
+        case KeyEvent.KEYCODE_DPAD_RIGHT:
+            return mPhotoView.slideShowImage(mPhotoView.SLIDE_RIGHT, mShowBars);
+        case KeyEvent.KEYCODE_DPAD_UP:
+            return mPhotoView.slideShowImage(mPhotoView.SLIDE_LEFT, mShowBars);
+        case KeyEvent.KEYCODE_DPAD_DOWN:
+            return mPhotoView.slideShowImage(mPhotoView.SLIDE_RIGHT, mShowBars);
+        case KeyEvent.KEYCODE_DPAD_CENTER: 
+        case KeyEvent.KEYCODE_ENTER:
+            return this.onOkPressed();
+        default:
+            break;
+            /*
+        case KeyEvent.KEYCODE_TV_ROTATE_LEFT:
+            MediaItem current1 = mModel.getMediaItem(0);
+                     Path path1 = current1.getPath();
+            mSelectionManager.deSelectAll();
+            mSelectionManager.toggle(path1);
+            mMenuExecutor.startAction(R.id.action_rotate_ccw, R.string.rotate_left, null);
+            return true;
+        case KeyEvent.KEYCODE_TV_ROTATE_RIGHT:
+            MediaItem current2 = mModel.getMediaItem(0);
+                     Path path2 = current2.getPath();
+            mSelectionManager.deSelectAll();
+            mSelectionManager.toggle(path2);
+            mMenuExecutor.startAction(R.id.action_rotate_cw, R.string.rotate_right, null);
+            return true;
+        case KeyEvent.KEYCODE_TV_ZOOM_IN:
+            mPhotoView.scalingImage(mPhotoView.ZOOMIN);
+            return true;
+        case KeyEvent.KEYCODE_TV_ZOOM_OUT:
+            mPhotoView.scalingImage(mPhotoView.ZOOMOUT);
+            return true;
+        */
+     }
+     return false;
+    }
+    //$_rbox_$_modify_$_end
+
+    //$_rbox_$_modify_$_chengmingchuan
+    //$_rbox_$_modify_$_begin
+    private boolean onOkPressed(){
+     MediaItem item = mModel.getMediaItem(0);
+        if ((item == null) ) {
+            // item is not ready, ignore
+            return false;
+        }
+
+        boolean playVideo = (item.getSupportedOperations() & MediaItem.SUPPORT_PLAY) != 0;
+        if (playVideo) {
+            playVideo((Activity) mActivity, item.getPlayUri(), item.getName());
+        } else {
+            if (mShowBars) {
+                hideBars();
+            } else {
+                showBars();
+            }
+        }
+     return true;
+    }
+    //$_rbox_$_modify_$_end
+
+    private static final int MSG = 0x01;
+    private Handler mSwithHandler = new Handler(){
+        @Override
+        public void handleMessage(Message msg) {
+            switch (msg.what) {
+            case MSG:
+                if(mPhotoView != null){
+                    mPhotoView.switchToImage(jumpToIndex);
+                }
+                break;
+            }
+        }
+    };
+
     @Override
     protected boolean onItemSelected(MenuItem item) {
         if (mModel == null) return true;
@@ -1061,6 +1194,13 @@ public abstract class PhotoPage extends ActivityState implements
                 return true;
             }
             case R.id.action_delete:
+                if(mModel instanceof PhotoDataAdapter){
+                    if(mModel.getCurrentIndex() == ((PhotoDataAdapter)mModel).getSize()-1){
+                       jumpToIndex = mModel.getCurrentIndex()-1;
+                    }else{
+                       jumpToIndex = mModel.getCurrentIndex();
+                    }
+                }
                 confirmMsg = mActivity.getResources().getQuantityString(
                         R.plurals.delete_selection, 1);
             case R.id.action_rotate_ccw:
@@ -1192,16 +1332,41 @@ public abstract class PhotoPage extends ActivityState implements
         mDeletePath = null;
     }
 
+    public static boolean isSeviceWorked(Context context, String serviceName) {
+        ActivityManager myManager = (ActivityManager) context
+                .getSystemService(Context.ACTIVITY_SERVICE);
+        ArrayList<RunningServiceInfo> runningService = (ArrayList<RunningServiceInfo>) myManager
+                .getRunningServices(30);
+        for (int i = 0; i < runningService.size(); i++) {
+            if (runningService.get(i).service.getClassName().toString().equals(
+                    serviceName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void playVideo(Activity activity, Uri uri, String title) {
+        boolean isWork = isSeviceWorked(activity,"com.android.rk.mediafloat.MediaFloatService");
+        if (!isWork) {
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, "video/*")
                     .putExtra(Intent.EXTRA_TITLE, title)
                     .putExtra(MovieActivity.KEY_TREAT_UP_AS_BACK, true);
+            intent.setClass(activity, MovieActivity.class);
             activity.startActivityForResult(intent, REQUEST_PLAY_VIDEO);
+            if (activity.isInMultiWindowMode()) {
+                activity.overridePendingTransition(0, 0);
+            }
         } catch (ActivityNotFoundException e) {
             Toast.makeText(activity, activity.getString(R.string.video_err),
                     Toast.LENGTH_SHORT).show();
+        }
+        } else {
+            Intent intent = new Intent("com.rk.app.mediafloat.CUSTOM_ACTION");
+            intent.putExtra("URI", uri.toString());
+            activity.startService(intent);
         }
     }
 
@@ -1266,8 +1431,17 @@ public abstract class PhotoPage extends ActivityState implements
     @Override
     public void onPause() {
         super.onPause();
-        mIsActive = false;
 
+        //----------------------rk code---------------------------
+        deleteImageUriFromRkAiDb();
+        //--------------------------------------------------------
+
+        mIsActive = false;
+        try{
+            mActivity.getAndroidContext().unregisterReceiver(mSwitchReceiver);
+        }catch(Exception e){
+            e.printStackTrace();
+        }
         mActivity.getGLRoot().unfreeze();
         mHandler.removeMessages(MSG_UNFREEZE_GLROOT);
 
@@ -1359,6 +1533,10 @@ public abstract class PhotoPage extends ActivityState implements
     protected void onResume() {
         super.onResume();
 
+        //----------------------rk code---------------------------
+        writeImageUriIntoRkAiDb();
+        //--------------------------------------------------------
+
         if (mModel == null) {
             mActivity.getStateManager().finishState(this);
             return;
@@ -1391,6 +1569,18 @@ public abstract class PhotoPage extends ActivityState implements
 
         mRecenterCameraOnResume = true;
         mHandler.sendEmptyMessageDelayed(MSG_UNFREEZE_GLROOT, UNFREEZE_GLROOT_TIMEOUT);
+        IntentFilter intentFilter = new IntentFilter(PHOTOPAGE_UPDATE);
+        if (mSwitchReceiver == null) {
+            mSwitchReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context arg0, Intent arg1) {
+                    mSwithHandler.removeMessages(MSG);
+                    mSwithHandler.sendEmptyMessageDelayed(MSG, 50);
+                }
+            };
+        }
+        mActivity.getAndroidContext().registerReceiver(mSwitchReceiver,
+                intentFilter);
     }
 
     @Override
@@ -1502,4 +1692,47 @@ public abstract class PhotoPage extends ActivityState implements
         }
     }
 
+    //----------------------rk code---------------------------
+    private void writeImageUriIntoRkAiDb() {
+        if (mCurrentPhoto != null) {
+            Uri imageUri = mCurrentPhoto.getContentUri();
+            Cursor cursor = null;
+            try {
+                String columnId = "_id";
+                String columnImageUri = "imageUri";
+                cursor = mContext.getContentResolver().query(mRkAiDbUri,
+                        new String[]{columnId, columnImageUri},
+                        null, null, null);
+                if (null == cursor) {
+                    Log.e(TAG, "cursor is null");
+                } else {
+                    ContentValues values = new ContentValues();
+                    values.put("imageUri", imageUri.toString());
+                    if (cursor.getCount() < 1) {
+                        mContext.getContentResolver().insert(mRkAiDbUri, values);
+                    } else {
+                        cursor.moveToFirst();
+                        int columnIdIndex = 0;//cursor.getColumnIndex(columnId);
+                        int _id = cursor.getInt(columnIdIndex);
+                        mContext.getContentResolver().update(mRkAiDbUri, values,
+                                columnId + " =?",
+                                new String[]{String.valueOf(_id)});
+                    }
+                }
+            } finally {
+                if (null != cursor){
+                    cursor.close();
+                }
+            }
+        }
+    }
+
+    private void deleteImageUriFromRkAiDb() {
+        try {
+            mContext.getContentResolver().delete(mRkAiDbUri, null, null);
+        } catch (Exception e) {
+            Log.e(TAG, "Exception: " + e.getMessage());
+        }
+    }
+    //--------------------------------------------------------
 }
