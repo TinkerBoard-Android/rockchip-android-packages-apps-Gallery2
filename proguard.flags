@@ -20,6 +20,11 @@
 }
 
 # ctors of subclasses of ActivityState are called with Java reflection.
+-keep class * extends com.android.gallery3d.filtershow.controller.Control {
+  <init>(...);
+}
+
+# ctors of subclasses of ActivityState are called with Java reflection.
 -keep class * extends com.android.gallery3d.filtershow.filters.FilterBasicRepresentation {
   <init>(...);
 }
